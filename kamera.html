@@ -1,0 +1,118 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tes Kamera - SMP PGRI 23 BANTARSARI</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 25px;
+      font-family: Arial, sans-serif;
+      background: #eff6ff;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 750px;
+      margin: auto;
+      background: white;
+      padding: 25px;
+      border-radius: 18px;
+      box-shadow: 0 5px 20px #0001;
+    }
+
+    h2 { color: #1d4ed8; }
+
+    video {
+      width: 100%;
+      max-height: 430px;
+      background: #111;
+      border-radius: 14px;
+      margin-top: 15px;
+      transform: scaleX(-1);
+    }
+
+    button {
+      padding: 14px 24px;
+      margin: 10px;
+      border: 0;
+      border-radius: 10px;
+      background: #2563eb;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    #status {
+      padding: 14px;
+      margin-top: 15px;
+      border-radius: 10px;
+      background: #f1f5f9;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>TES KAMERA</h2>
+    <h3>SMP PGRI 23 BANTARSARI</h3>
+    <p>Disusun dan dibuat oleh: Neni Ummi Safiroh</p>
+
+    <video id="kamera" autoplay playsinline muted></video>
+
+    <div id="status">Kamera belum diaktifkan.</div>
+
+    <button onclick="aktifkanKamera()">AKTIFKAN KAMERA</button>
+    <button onclick="matikanKamera()">MATIKAN KAMERA</button>
+  </div>
+
+  <script>
+    let streamKamera = null;
+
+    async function aktifkanKamera() {
+      const status = document.getElementById("status");
+      const video = document.getElementById("kamera");
+
+      try {
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Browser tidak mendukung akses kamera.");
+        }
+
+        status.textContent = "Meminta izin kamera...";
+
+        streamKamera = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            facingMode: "user"
+          },
+          audio: false
+        });
+
+        video.srcObject = streamKamera;
+        await video.play();
+
+        status.textContent =
+          "BERHASIL! Kamera aktif dan siap digunakan.";
+
+      } catch (error) {
+        status.textContent =
+          "GAGAL: " + error.name + " - " + error.message;
+      }
+    }
+
+    function matikanKamera() {
+      if (streamKamera) {
+        streamKamera.getTracks().forEach(track => track.stop());
+        streamKamera = null;
+      }
+
+      document.getElementById("kamera").srcObject = null;
+      document.getElementById("status").textContent =
+        "Kamera sudah dimatikan.";
+    }
+  </script>
+</body>
+</html>
