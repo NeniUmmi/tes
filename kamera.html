@@ -4,8 +4,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tes Kamera - SMP PGRI 23 BANTARSARI</title>
+  <title>Tes Kamera dan Mikrofon</title>
+
   <style>
+    * { box-sizing: border-box; }
+
     body {
       margin: 0;
       padding: 25px;
@@ -35,83 +38,130 @@
     }
 
     button {
-      padding: 14px 24px;
-      margin: 10px;
+      padding: 14px 22px;
+      margin: 8px;
       border: 0;
       border-radius: 10px;
       background: #2563eb;
       color: white;
-      font-size: 16px;
+      font-size: 15px;
       cursor: pointer;
     }
 
     #status {
-      padding: 14px;
+      padding: 15px;
       margin-top: 15px;
       border-radius: 10px;
       background: #f1f5f9;
+      line-height: 1.7;
+    }
+
+    .info {
+      background: #eff6ff;
+      padding: 12px;
+      border-radius: 10px;
+      margin-top: 15px;
     }
   </style>
 </head>
+
 <body>
   <div class="container">
-    <h2>TES KAMERA</h2>
+
+    <h2>TES KAMERA DAN MIKROFON</h2>
     <h3>SMP PGRI 23 BANTARSARI</h3>
     <p>Disusun dan dibuat oleh: Neni Ummi Safiroh</p>
 
     <video id="kamera" autoplay playsinline muted></video>
 
-    <div id="status">Kamera belum diaktifkan.</div>
+    <div id="status">
+      Kamera dan mikrofon belum diaktifkan.
+    </div>
 
-    <button onclick="aktifkanKamera()">AKTIFKAN KAMERA</button>
-    <button onclick="matikanKamera()">MATIKAN KAMERA</button>
+    <div class="info">
+      <p id="statusKamera">Kamera: Belum aktif</p>
+      <p id="statusMic">Mikrofon: Belum aktif</p>
+    </div>
+
+    <button onclick="aktifkanPerangkat()">
+      AKTIFKAN KAMERA & MIKROFON
+    </button>
+
+    <button onclick="matikanPerangkat()">
+      MATIKAN PERANGKAT
+    </button>
+
   </div>
 
   <script>
-    let streamKamera = null;
+    let streamPerangkat = null;
 
-    async function aktifkanKamera() {
+    async function aktifkanPerangkat() {
       const status = document.getElementById("status");
-      const video = document.getElementById("kamera");
 
       try {
         if (!navigator.mediaDevices ||
             !navigator.mediaDevices.getUserMedia) {
-          throw new Error("Browser tidak mendukung akses kamera.");
+          throw new Error("Browser tidak mendukung akses perangkat.");
         }
 
-        status.textContent = "Meminta izin kamera...";
+        status.textContent = "Meminta izin kamera dan mikrofon...";
 
-        streamKamera = await navigator.mediaDevices.getUserMedia({
-          video: {
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            facingMode: "user"
-          },
-          audio: false
-        });
+        streamPerangkat =
+          await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: "user"
+            },
+            audio: true
+          });
 
-        video.srcObject = streamKamera;
+        const video = document.getElementById("kamera");
+        video.srcObject = streamPerangkat;
+
         await video.play();
 
+        const kameraAktif = streamPerangkat
+          .getVideoTracks()
+          .some(track => track.readyState === "live");
+
+        const micAktif = streamPerangkat
+          .getAudioTracks()
+          .some(track => track.readyState === "live");
+
+        document.getElementById("statusKamera").textContent =
+          "Kamera: " + (kameraAktif ? "AKTIF" : "TIDAK AKTIF");
+
+        document.getElementById("statusMic").textContent =
+          "Mikrofon: " + (micAktif ? "AKTIF" : "TIDAK AKTIF");
+
         status.textContent =
-          "BERHASIL! Kamera aktif dan siap digunakan.";
+          kameraAktif && micAktif
+            ? "BERHASIL! Kamera dan mikrofon aktif."
+            : "Sebagian perangkat belum aktif.";
 
       } catch (error) {
         status.textContent =
           "GAGAL: " + error.name + " - " + error.message;
+
+        console.error(error);
       }
     }
 
-    function matikanKamera() {
-      if (streamKamera) {
-        streamKamera.getTracks().forEach(track => track.stop());
-        streamKamera = null;
+    function matikanPerangkat() {
+      if (streamPerangkat) {
+        streamPerangkat.getTracks().forEach(track => track.stop());
+        streamPerangkat = null;
       }
 
       document.getElementById("kamera").srcObject = null;
+      document.getElementById("statusKamera").textContent =
+        "Kamera: Tidak aktif";
+      document.getElementById("statusMic").textContent =
+        "Mikrofon: Tidak aktif";
       document.getElementById("status").textContent =
-        "Kamera sudah dimatikan.";
+        "Semua perangkat sudah dimatikan.";
     }
   </script>
 </body>
