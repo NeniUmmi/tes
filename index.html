@@ -1,0 +1,182 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ULANGAN MATEMATIKA - SMP PGRI 23 BANTARSARI</title>
+
+<style>
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: #eff6ff;
+}
+
+#aplikasi {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: white;
+}
+
+#panelKamera {
+  position: fixed;
+  z-index: 99999;
+  top: 12px;
+  right: 16px;
+  width: 270px;
+  padding: 7px;
+  background: white;
+  border: 3px solid #16a34a;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px #0003;
+}
+
+#kamera {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #111;
+  border-radius: 9px;
+  display: block;
+  transform: scaleX(-1);
+}
+
+#status {
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  padding: 7px 2px;
+  color: #166534;
+}
+
+#tombol {
+  width: 100%;
+  border: 0;
+  padding: 10px;
+  background: #16a34a;
+  color: white;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#tombol:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+@media(max-width: 700px) {
+  #panelKamera {
+    width: 155px;
+    top: 8px;
+    right: 8px;
+  }
+
+  #status { font-size: 10px; }
+  #tombol { font-size: 10px; padding: 7px; }
+}
+</style>
+</head>
+
+<body>
+
+<iframe
+  id="aplikasi"
+  src="https://script.google.com/macros/s/AKfycbzzb4hChzvvqzfnCP8-qG3hsWTrzHtPjv2xIuaZ0SGoOXx9WCyGzbsb9Ja6rl1XmUCpXg/exec"
+  allow="fullscreen"
+  title="Aplikasi Ulangan Matematika">
+</iframe>
+
+<div id="panelKamera">
+  <video id="kamera" autoplay playsinline muted></video>
+
+  <div id="status">Kamera belum aktif</div>
+
+  <button id="tombol" onclick="aktifkanPerangkat()">
+    AKTIFKAN KAMERA & MIKROFON
+  </button>
+</div>
+
+<script>
+let streamPerangkat = null;
+
+async function aktifkanPerangkat() {
+  const tombol = document.getElementById("tombol");
+  const status = document.getElementById("status");
+  const video = document.getElementById("kamera");
+
+  try {
+    tombol.disabled = true;
+    status.textContent = "Meminta izin perangkat...";
+
+    streamPerangkat =
+      await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: "user"
+        },
+        audio: true
+      });
+
+    video.srcObject = streamPerangkat;
+    await video.play();
+
+    const kameraAktif =
+      streamPerangkat.getVideoTracks().some(
+        t => t.readyState === "live"
+      );
+
+    const micAktif =
+      streamPerangkat.getAudioTracks().some(
+        t => t.readyState === "live"
+      );
+
+    if (!kameraAktif || !micAktif) {
+      throw new Error("Kamera atau mikrofon tidak aktif.");
+    }
+
+    status.textContent = "● KAMERA & MIKROFON AKTIF";
+    tombol.textContent = "PERANGKAT AKTIF";
+    tombol.style.background = "#166534";
+
+  } catch (error) {
+    status.textContent =
+      "GAGAL: " + error.name;
+
+    tombol.disabled = false;
+    tombol.textContent = "COBA AKTIFKAN LAGI";
+
+    console.error(error);
+  }
+}
+
+function matikanPerangkat() {
+  if (streamPerangkat) {
+    streamPerangkat.getTracks().forEach(track => track.stop());
+    streamPerangkat = null;
+  }
+
+  document.getElementById("kamera").srcObject = null;
+  document.getElementById("status").textContent =
+    "Kamera dan mikrofon tidak aktif";
+
+  const tombol = document.getElementById("tombol");
+  tombol.disabled = false;
+  tombol.textContent = "AKTIFKAN KAMERA & MIKROFON";
+  tombol.style.background = "#16a34a";
+}
+
+window.addEventListener("beforeunload", matikanPerangkat);
+</script>
+
+</body>
+</html>
