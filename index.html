@@ -1,182 +1,249 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ULANGAN MATEMATIKA - SMP PGRI 23 BANTARSARI</title>
-
 <style>
-* { box-sizing: border-box; }
-
-html, body {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  font-family: Arial, sans-serif;
-  background: #eff6ff;
-}
-
-#aplikasi {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-  background: white;
-}
-
-#panelKamera {
-  position: fixed;
-  z-index: 99999;
-  top: 12px;
-  right: 16px;
-  width: 270px;
-  padding: 7px;
-  background: white;
-  border: 3px solid #16a34a;
-  border-radius: 14px;
-  box-shadow: 0 4px 18px #0003;
-}
-
-#kamera {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  background: #111;
-  border-radius: 9px;
-  display: block;
-  transform: scaleX(-1);
-}
-
-#status {
-  font-size: 12px;
-  font-weight: bold;
-  text-align: center;
-  padding: 7px 2px;
-  color: #166534;
-}
-
-#tombol {
-  width: 100%;
-  border: 0;
-  padding: 10px;
-  background: #16a34a;
-  color: white;
-  border-radius: 8px;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-#tombol:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-
-@media(max-width: 700px) {
-  #panelKamera {
-    width: 155px;
-    top: 8px;
-    right: 8px;
-  }
-
-  #status { font-size: 10px; }
-  #tombol { font-size: 10px; padding: 7px; }
-}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans-serif;background:#eff6ff}
+#aplikasi{width:100%;height:100%;border:0;display:block;background:#fff}
+#panelKamera{position:fixed;z-index:99999;top:12px;right:16px;width:270px;padding:7px;background:#fff;border:3px solid #64748b;border-radius:14px;box-shadow:0 4px 18px #0003}
+#kamera{width:100%;aspect-ratio:16/9;object-fit:cover;background:#111;border-radius:9px;display:block;transform:scaleX(-1)}
+#status{font-size:12px;font-weight:bold;text-align:center;padding:7px 2px;color:#334155;line-height:1.35}
+#tombol{width:100%;border:0;padding:10px;background:#16a34a;color:#fff;border-radius:8px;font-weight:bold;cursor:pointer}
+#tombol:disabled{opacity:.6;cursor:wait}
+#peringatan{display:none;margin-top:7px;padding:9px;border-radius:8px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:bold;text-align:center;line-height:1.4}
+#hitungMundur{font-size:22px;display:block;margin-top:3px}
+@media(max-width:700px){#panelKamera{width:155px;top:8px;right:8px}#status,#peringatan{font-size:10px}#tombol{font-size:10px;padding:7px}}
 </style>
 </head>
-
 <body>
-
-<iframe
-  id="aplikasi"
-  src="https://script.google.com/macros/s/AKfycbzzb4hChzvvqzfnCP8-qG3hsWTrzHtPjv2xIuaZ0SGoOXx9WCyGzbsb9Ja6rl1XmUCpXg/exec"
-  allow="fullscreen"
-  title="Aplikasi Ulangan Matematika">
-</iframe>
+<iframe id="aplikasi"
+ src="https://script.google.com/macros/s/AKfycbzzb4hChzvvqzfnCP8-qG3hsWTrzHtPjv2xIuaZ0SGoOXx9WCyGzbsb9Ja6rl1XmUCpXg/exec"
+ allow="fullscreen; camera; microphone" allowfullscreen
+ title="Aplikasi Ulangan Matematika"></iframe>
 
 <div id="panelKamera">
   <video id="kamera" autoplay playsinline muted></video>
-
-  <div id="status">Kamera belum aktif</div>
-
-  <button id="tombol" onclick="aktifkanPerangkat()">
-    AKTIFKAN KAMERA & MIKROFON
-  </button>
+  <div id="status">Kamera dan mikrofon belum diaktifkan</div>
+  <button id="tombol" type="button" onclick="aktifkanPerangkat()">AKTIFKAN KAMERA &amp; MIKROFON</button>
+  <div id="peringatan" role="alert" aria-live="assertive">
+    <span id="teksPeringatan">PERIKSA PERANGKAT</span>
+    <span id="hitungMundur"></span>
+  </div>
 </div>
 
 <script>
-let streamPerangkat = null;
+'use strict';
+const iframe=document.getElementById('aplikasi');
+const video=document.getElementById('kamera');
+const statusEl=document.getElementById('status');
+const tombol=document.getElementById('tombol');
+const peringatanEl=document.getElementById('peringatan');
+const teksPeringatan=document.getElementById('teksPeringatan');
+const hitungMundur=document.getElementById('hitungMundur');
+const ASAL_APPS_SCRIPT=new Set(['script.google.com','script.googleusercontent.com']);
+const DURASI_PERINGATAN=10;
+let streamPerangkat=null;
+let audioContext=null;
+let analyser=null;
+let dataAudio=null;
+let timerAudio=null;
+let timerGambar=null;
+let timerCountdown=null;
+let jenisGangguanAktif='';
+let sebabGangguanAktif='';
+let waktuGangguanMulai=0;
+let jumlahPelanggaranLokal=0;
+let statusPerangkat={kamera:false,mikrofon:false,gambarTerang:true,suaraNormal:true};
+let sudahTerkunci=false;
+let canvasPemeriksaan=document.createElement('canvas');
+canvasPemeriksaan.width=32;canvasPemeriksaan.height=18;
+let konteksPemeriksaan=canvasPemeriksaan.getContext('2d',{willReadFrequently:true});
+let hitamBerturut=0;
+let suaraTinggiBerturut=0;
 
-async function aktifkanPerangkat() {
-  const tombol = document.getElementById("tombol");
-  const status = document.getElementById("status");
-  const video = document.getElementById("kamera");
-
-  try {
-    tombol.disabled = true;
-    status.textContent = "Meminta izin perangkat...";
-
-    streamPerangkat =
-      await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          facingMode: "user"
-        },
-        audio: true
-      });
-
-    video.srcObject = streamPerangkat;
-    await video.play();
-
-    const kameraAktif =
-      streamPerangkat.getVideoTracks().some(
-        t => t.readyState === "live"
-      );
-
-    const micAktif =
-      streamPerangkat.getAudioTracks().some(
-        t => t.readyState === "live"
-      );
-
-    if (!kameraAktif || !micAktif) {
-      throw new Error("Kamera atau mikrofon tidak aktif.");
+function kirimKeAppsScript(data){
+  if(!iframe.contentWindow)return;
+  iframe.contentWindow.postMessage({asal:'GITHUB_ULANGAN',...data},'*');
+}
+function perangkatAktif(){
+  const trackVideo=streamPerangkat?.getVideoTracks().find(t=>t.readyState==='live'&&!t.muted);
+  const trackAudio=streamPerangkat?.getAudioTracks().find(t=>t.readyState==='live'&&!t.muted);
+  return Boolean(trackVideo&&trackAudio);
+}
+function perbaruiStatus(teks,warna='#166534'){
+  statusEl.textContent=teks;statusEl.style.color=warna;
+}
+function tampilkanPeringatan(teks,sisa){
+  peringatanEl.style.display='block';teksPeringatan.textContent=teks;
+  hitungMundur.textContent='Perbaiki dalam '+sisa+' detik';
+}
+function sembunyikanPeringatan(){
+  peringatanEl.style.display='none';hitungMundur.textContent='';
+}
+function mulaiGangguan(jenis,sebab){
+  if(sudahTerkunci)return;
+  if(jenisGangguanAktif===jenis)return;
+  hentikanCountdown(false);
+  jenisGangguanAktif=jenis;sebabGangguanAktif=sebab;waktuGangguanMulai=Date.now();
+  let sisa=DURASI_PERINGATAN;
+  tampilkanPeringatan(sebab,sisa);
+  timerCountdown=setInterval(()=>{
+    sisa--;
+    if(sisa>0){tampilkanPeringatan(sebab,sisa);return;}
+    clearInterval(timerCountdown);timerCountdown=null;
+    if(!gangguanMasihAda(jenis)){
+      pulihkanGangguan();return;
     }
-
-    status.textContent = "● KAMERA & MIKROFON AKTIF";
-    tombol.textContent = "PERANGKAT AKTIF";
-    tombol.style.background = "#166534";
-
-  } catch (error) {
-    status.textContent =
-      "GAGAL: " + error.name;
-
-    tombol.disabled = false;
-    tombol.textContent = "COBA AKTIFKAN LAGI";
-
+    jumlahPelanggaranLokal++;
+    const durasi=Math.max(0,Math.round((Date.now()-waktuGangguanMulai)/1000));
+    kirimKeAppsScript({type:'DEVICE_VIOLATION',jenis:jenis,penyebab:sebab,durasi:durasi,detail:'Pelanggaran terdeteksi oleh pemantauan perangkat GitHub.',peringatanKe:jumlahPelanggaranLokal});
+    if(jumlahPelanggaranLokal>=4){
+      sudahTerkunci=true;
+      peringatanEl.style.display='block';
+      teksPeringatan.textContent='AKSES UJIAN DIHENTIKAN';
+      hitungMundur.textContent='Hubungi guru pengawas.';
+      kirimKeAppsScript({type:'DEVICE_ACCESS_LOCK',jumlahPelanggaran:jumlahPelanggaranLokal,alasan:sebab});
+      return;
+    }
+    // Jika kondisi masih terjadi, hitung pelanggaran berikutnya setelah jendela 10 detik baru.
+    if(gangguanMasihAda(jenis)){
+      jenisGangguanAktif='';
+      mulaiGangguan(jenis,sebab);
+    } else pulihkanGangguan();
+  },1000);
+}
+function gangguanMasihAda(jenis){
+  if(jenis==='KAMERA_TERPUTUS')return !streamPerangkat||!streamPerangkat.getVideoTracks().some(t=>t.readyState==='live'&&!t.muted);
+  if(jenis==='MIKROFON_TERPUTUS')return !streamPerangkat||!streamPerangkat.getAudioTracks().some(t=>t.readyState==='live'&&!t.muted);
+  if(jenis==='KAMERA_GELAP')return hitamBerturut>=3;
+  if(jenis==='SUARA_TINGGI')return suaraTinggiBerturut>=5;
+  if(jenis==='HALAMAN_TIDAK_TERLIHAT')return document.hidden;
+  return true;
+}
+function hentikanCountdown(resetJenis=true){
+  if(timerCountdown){clearInterval(timerCountdown);timerCountdown=null;}
+  if(resetJenis){jenisGangguanAktif='';sebabGangguanAktif='';waktuGangguanMulai=0;}
+}
+function pulihkanGangguan(){
+  hentikanCountdown(true);sembunyikanPeringatan();
+  if(perangkatAktif())perbaruiStatus('● KAMERA & MIKROFON AKTIF','#166534');
+  kirimKeAppsScript({type:'DEVICE_CONDITION_CLEARED'});
+}
+function cekTrackPerangkat(){
+  if(!streamPerangkat)return;
+  const videoTrack=streamPerangkat.getVideoTracks()[0];
+  const audioTrack=streamPerangkat.getAudioTracks()[0];
+  if(!videoTrack||videoTrack.readyState!=='live'||videoTrack.muted){
+    mulaiGangguan('KAMERA_TERPUTUS','Kamera tidak aktif atau terputus.');return;
+  }
+  if(!audioTrack||audioTrack.readyState!=='live'||audioTrack.muted){
+    mulaiGangguan('MIKROFON_TERPUTUS','Mikrofon tidak aktif atau terputus.');return;
+  }
+  if(jenisGangguanAktif==='KAMERA_TERPUTUS'||jenisGangguanAktif==='MIKROFON_TERPUTUS')pulihkanGangguan();
+}
+function cekKecerahanKamera(){
+  if(!streamPerangkat||video.readyState<2||video.videoWidth===0)return;
+  try{
+    konteksPemeriksaan.drawImage(video,0,0,canvasPemeriksaan.width,canvasPemeriksaan.height);
+    const pixels=konteksPemeriksaan.getImageData(0,0,canvasPemeriksaan.width,canvasPemeriksaan.height).data;
+    let total=0;
+    for(let i=0;i<pixels.length;i+=4)total+=(0.2126*pixels[i]+0.7152*pixels[i+1]+0.0722*pixels[i+2]);
+    const rata=total/(pixels.length/4);
+    if(rata<13)hitamBerturut++;else hitamBerturut=0;
+    if(hitamBerturut>=3)mulaiGangguan('KAMERA_GELAP','Gambar kamera sangat gelap atau tertutup.');
+    else if(jenisGangguanAktif==='KAMERA_GELAP')pulihkanGangguan();
+  }catch(e){console.warn('Pemeriksaan gambar tidak tersedia:',e);}
+}
+async function mulaiPantauAudio(){
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)return;
+    audioContext=new AudioContextClass();
+    if(audioContext.state==='suspended')await audioContext.resume();
+    const sumber=audioContext.createMediaStreamSource(streamPerangkat);
+    analyser=audioContext.createAnalyser();analyser.fftSize=1024;
+    dataAudio=new Uint8Array(analyser.fftSize);sumber.connect(analyser);
+    timerAudio=setInterval(()=>{
+      if(!analyser||!dataAudio)return;
+      analyser.getByteTimeDomainData(dataAudio);
+      let jumlah=0;
+      for(let i=0;i<dataAudio.length;i++){const x=(dataAudio[i]-128)/128;jumlah+=x*x;}
+      const rms=Math.sqrt(jumlah/dataAudio.length);
+      if(rms>0.24)suaraTinggiBerturut++;else suaraTinggiBerturut=0;
+      if(suaraTinggiBerturut>=5)mulaiGangguan('SUARA_TINGGI','Tingkat suara di sekitar mikrofon terlalu tinggi.');
+      else if(jenisGangguanAktif==='SUARA_TINGGI')pulihkanGangguan();
+    },1000);
+  }catch(e){console.warn('Pemantauan tingkat suara tidak tersedia:',e);}
+}
+async function aktifkanPerangkat(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    perbaruiStatus('Browser tidak mendukung akses kamera/mikrofon.','#b91c1c');return;
+  }
+  try{
+    tombol.disabled=true;tombol.textContent='MEMINTA IZIN...';
+    perbaruiStatus('Meminta izin kamera dan mikrofon...','#1d4ed8');
+    streamPerangkat=await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'},audio:{echoCancellation:true,noiseSuppression:true}
+    });
+    video.srcObject=streamPerangkat;await video.play();
+    const v=streamPerangkat.getVideoTracks()[0],a=streamPerangkat.getAudioTracks()[0];
+    if(!v||!a||v.readyState!=='live'||a.readyState!=='live')throw new Error('Kamera atau mikrofon belum aktif.');
+    v.addEventListener('ended',()=>mulaiGangguan('KAMERA_TERPUTUS','Kamera terputus saat ujian.'));
+    v.addEventListener('mute',()=>mulaiGangguan('KAMERA_TERPUTUS','Kamera dinonaktifkan atau terputus.'));
+    v.addEventListener('unmute',()=>{if(jenisGangguanAktif==='KAMERA_TERPUTUS')pulihkanGangguan();});
+    a.addEventListener('ended',()=>mulaiGangguan('MIKROFON_TERPUTUS','Mikrofon terputus saat ujian.'));
+    a.addEventListener('mute',()=>mulaiGangguan('MIKROFON_TERPUTUS','Mikrofon dinonaktifkan atau terputus.'));
+    a.addEventListener('unmute',()=>{if(jenisGangguanAktif==='MIKROFON_TERPUTUS')pulihkanGangguan();});
+    tombol.textContent='KAMERA & MIKROFON AKTIF';tombol.style.background='#166534';
+    perbaruiStatus('● KAMERA & MIKROFON AKTIF','#166534');
+    statusPerangkat.kamera=true;statusPerangkat.mikrofon=true;
+    timerGambar=setInterval(cekKecerahanKamera,2000);
+    setInterval(cekTrackPerangkat,1000);
+    await mulaiPantauAudio();
+    kirimKeAppsScript({type:'DEVICE_READY',kamera:true,mikrofon:true});
+  }catch(error){
     console.error(error);
+    perbaruiStatus('GAGAL: '+(error.name||error.message),'#b91c1c');
+    tombol.disabled=false;tombol.textContent='COBA AKTIFKAN LAGI';
+    matikanPerangkat(false);
   }
 }
-
-function matikanPerangkat() {
-  if (streamPerangkat) {
-    streamPerangkat.getTracks().forEach(track => track.stop());
-    streamPerangkat = null;
-  }
-
-  document.getElementById("kamera").srcObject = null;
-  document.getElementById("status").textContent =
-    "Kamera dan mikrofon tidak aktif";
-
-  const tombol = document.getElementById("tombol");
-  tombol.disabled = false;
-  tombol.textContent = "AKTIFKAN KAMERA & MIKROFON";
-  tombol.style.background = "#16a34a";
+function matikanPerangkat(perbarui=true){
+  if(streamPerangkat){streamPerangkat.getTracks().forEach(t=>t.stop());streamPerangkat=null;}
+  if(timerAudio){clearInterval(timerAudio);timerAudio=null;}
+  if(timerGambar){clearInterval(timerGambar);timerGambar=null;}
+  if(audioContext){audioContext.close().catch(()=>{});audioContext=null;}
+  analyser=null;dataAudio=null;video.srcObject=null;
+  statusPerangkat.kamera=false;statusPerangkat.mikrofon=false;
+  if(perbarui){perbaruiStatus('Kamera dan mikrofon tidak aktif.','#b91c1c');tombol.disabled=false;tombol.textContent='AKTIFKAN KAMERA & MIKROFON';tombol.style.background='#16a34a';}
 }
 
-window.addEventListener("beforeunload", matikanPerangkat);
+// Memantau saat halaman GitHub disembunyikan/minimalkan.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&streamPerangkat)mulaiGangguan('HALAMAN_TIDAK_TERLIHAT','Halaman ujian tidak sedang terlihat.');
+  else if(!document.hidden&&jenisGangguanAktif==='HALAMAN_TIDAK_TERLIHAT')pulihkanGangguan();
+});
+
+// Jembatan komunikasi: hanya menerima pesan dari jendela iframe yang sudah ditentukan.
+window.addEventListener('message',(event)=>{
+  if(event.source!==iframe.contentWindow)return;
+  let host='';try{host=new URL(event.origin).hostname;}catch(e){return;}
+  if(!ASAL_APPS_SCRIPT.has(host))return;
+  const data=event.data||{};
+  if(data.asal!=='APPS_SCRIPT_ULANGAN')return;
+  if(data.type==='REQUEST_DEVICE_CHECK'){
+    const aktif=perangkatAktif()&&!sudahTerkunci;
+    kirimKeAppsScript({type:'DEVICE_CHECK_RESULT',sukses:aktif,kamera:aktif,mikrofon:aktif,pesan:aktif?'Perangkat aktif.':'Aktifkan kamera dan mikrofon terlebih dahulu.'});
+  }
+  if(data.type==='REQUEST_DEVICE_STATUS'){
+    const aktif=perangkatAktif()&&!sudahTerkunci;
+    kirimKeAppsScript({type:'DEVICE_STATUS_RESULT',aktif:aktif,kamera:aktif,mikrofon:aktif,terkunci:sudahTerkunci,jumlahPelanggaran:jumlahPelanggaranLokal});
+  }
+});
+window.addEventListener('beforeunload',()=>matikanPerangkat(false));
 </script>
-
 </body>
 </html>
