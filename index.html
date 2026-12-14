@@ -234,6 +234,45 @@ window.addEventListener('message',(event)=>{
   if(!ASAL_APPS_SCRIPT.has(host))return;
   const data=event.data||{};
   if(data.asal!=='APPS_SCRIPT_ULANGAN')return;
+  if(data.type==='REQUEST_FULLSCREEN'){
+    if(document.fullscreenElement){
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman GitHub sudah fullscreen.'});
+      return;
+    }
+    if(!document.documentElement.requestFullscreen){
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Browser tidak mendukung mode layar penuh.'});
+      return;
+    }
+    try{
+      // Dipanggil langsung saat menerima permintaan dari tombol mulai di iframe.
+      const permintaan=document.documentElement.requestFullscreen();
+      Promise.resolve(permintaan).then(()=>{
+        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman GitHub berhasil masuk fullscreen.'});
+      }).catch(error=>{
+        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak')});
+      });
+    }catch(error){
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak')});
+    }
+    return;
+  }
+  if(data.type==='REQUEST_EXIT_FULLSCREEN'){
+    if(!document.fullscreenElement){
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman sudah tidak fullscreen.'});
+      return;
+    }
+    try{
+      const permintaan=document.exitFullscreen();
+      Promise.resolve(permintaan).then(()=>{
+        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Keluar fullscreen berhasil.'});
+      }).catch(error=>{
+        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Tidak dapat keluar fullscreen: '+(error.message||error.name||'gagal')});
+      });
+    }catch(error){
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Tidak dapat keluar fullscreen: '+(error.message||error.name||'gagal')});
+    }
+    return;
+  }
   if(data.type==='REQUEST_DEVICE_CHECK'){
     const aktif=perangkatAktif()&&!sudahTerkunci;
     kirimKeAppsScript({type:'DEVICE_CHECK_RESULT',sukses:aktif,kamera:aktif,mikrofon:aktif,pesan:aktif?'Perangkat aktif.':'Aktifkan kamera dan mikrofon terlebih dahulu.'});
@@ -242,6 +281,9 @@ window.addEventListener('message',(event)=>{
     const aktif=perangkatAktif()&&!sudahTerkunci;
     kirimKeAppsScript({type:'DEVICE_STATUS_RESULT',aktif:aktif,kamera:aktif,mikrofon:aktif,terkunci:sudahTerkunci,jumlahPelanggaran:jumlahPelanggaranLokal});
   }
+});
+document.addEventListener('fullscreenchange',()=>{
+  kirimKeAppsScript({type:'GITHUB_FULLSCREEN_CHANGED',aktif:Boolean(document.fullscreenElement)});
 });
 window.addEventListener('beforeunload',()=>matikanPerangkat(false));
 </script>
