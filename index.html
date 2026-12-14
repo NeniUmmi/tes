@@ -163,12 +163,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
   <span id="teksPeringatan">PERIKSA PERANGKAT</span>
   <span id="hitungMundur"></span>
  </div>
-
- <div id="petunjuk">
-  Klik tombol untuk mengaktifkan kamera dan mikrofon.
-  Setelah berhasil, halaman akan masuk layar penuh,
-  kamera berpindah ke pojok kanan atas, dan halaman login ujian terbuka.
- </div>
 </section>
 
 <script>
@@ -512,24 +506,25 @@ async function mulaiPantauAudio(){
 }
 
 
+
 function tampilkanAplikasi(){
- panel.classList.add('ringkas');
+  panel.classList.add('ringkas');
 
- tombolUlang.style.display='none';
- iframe.style.display='block';
+  tombol.style.display='none';
+  tombolUlang.style.display='none';
+  iframe.style.display='block';
 
- perbaruiStatus(
-  '● KAMERA & MIKROFON AKTIF',
-  '#166534'
- );
+  perbaruiStatus(
+    '● KAMERA & MIKROFON AKTIF',
+    '#166534'
+  );
 
- kirimKeAppsScript({
-  type:'DEVICE_READY',
-  kamera:true,
-  mikrofon:true
- });
+  kirimKeAppsScript({
+    type:'DEVICE_READY',
+    kamera:true,
+    mikrofon:true
+  });
 }
-
 
 async function aktifkanPerangkat(){
  if(perangkatSiap)return;
