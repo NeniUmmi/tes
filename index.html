@@ -15,7 +15,21 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
 #tombol:disabled{opacity:.6;cursor:wait}
 #peringatan{display:none;margin-top:7px;padding:9px;border-radius:8px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:bold;text-align:center;line-height:1.4}
 #hitungMundur{font-size:22px;display:block;margin-top:3px}
-@media(max-width:700px){#panelKamera{width:155px;top:8px;right:8px}#status,#peringatan{font-size:10px}#tombol{font-size:10px;padding:7px}}
+#fullscreenPrompt{display:none;position:fixed;inset:0;z-index:1000000;background:rgba(15,23,42,.78);align-items:center;justify-content:center;padding:20px}
+#fullscreenPrompt.kelihatan{display:flex}
+#fullscreenKartu{width:min(440px,100%);background:#fff;border-radius:18px;padding:25px;text-align:center;box-shadow:0 18px 60px #0006}
+#fullscreenKartu h2{margin:0 0 12px;color:#1e3a8a;font-size:22px}
+#fullscreenKartu p{margin:0 0 20px;color:#475569;font-size:14px;line-height:1.6}
+#tombolFullscreen{width:100%;border:0;border-radius:10px;padding:15px;background:#16a34a;color:#fff;font-weight:800;font-size:15px;cursor:pointer}
+#tombolBatalFullscreen{margin-top:9px;width:100%;border:0;border-radius:10px;padding:11px;background:#64748b;color:#fff;font-weight:bold;cursor:pointer}
+#fullscreenStatus{margin-top:12px;font-size:12px;color:#64748b;min-height:16px}
+@media(max-width:700px){
+  #panelKamera{width:155px;top:8px;right:8px}
+  #status,#peringatan{font-size:10px}
+  #tombol{font-size:10px;padding:7px}
+  #fullscreenKartu{padding:20px}
+  #fullscreenKartu h2{font-size:19px}
+}
 </style>
 </head>
 <body>
@@ -34,6 +48,16 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
   </div>
 </div>
 
+<div id="fullscreenPrompt" role="dialog" aria-modal="true" aria-labelledby="fullscreenJudul">
+  <div id="fullscreenKartu">
+    <h2 id="fullscreenJudul">LANJUTKAN KE LAYAR PENUH</h2>
+    <p>Untuk menjaga panel kamera tetap terlihat, klik tombol di bawah ini. Halaman ujian dan panel kamera akan masuk ke mode layar penuh.</p>
+    <button id="tombolFullscreen" type="button">LANJUTKAN KE LAYAR PENUH</button>
+    <button id="tombolBatalFullscreen" type="button">BATALKAN</button>
+    <div id="fullscreenStatus" aria-live="polite"></div>
+  </div>
+</div>
+
 <script>
 'use strict';
 const iframe=document.getElementById('aplikasi');
@@ -43,6 +67,10 @@ const tombol=document.getElementById('tombol');
 const peringatanEl=document.getElementById('peringatan');
 const teksPeringatan=document.getElementById('teksPeringatan');
 const hitungMundur=document.getElementById('hitungMundur');
+const fullscreenPrompt=document.getElementById('fullscreenPrompt');
+const tombolFullscreen=document.getElementById('tombolFullscreen');
+const tombolBatalFullscreen=document.getElementById('tombolBatalFullscreen');
+const fullscreenStatus=document.getElementById('fullscreenStatus');
 const ASAL_APPS_SCRIPT=new Set(['script.google.com','script.googleusercontent.com']);
 const DURASI_PERINGATAN=10;
 let streamPerangkat=null;
@@ -58,6 +86,7 @@ let waktuGangguanMulai=0;
 let jumlahPelanggaranLokal=0;
 let statusPerangkat={kamera:false,mikrofon:false,gambarTerang:true,suaraNormal:true};
 let sudahTerkunci=false;
+let permintaanFullscreenMenunggu=false;
 let canvasPemeriksaan=document.createElement('canvas');
 canvasPemeriksaan.width=32;canvasPemeriksaan.height=18;
 let konteksPemeriksaan=canvasPemeriksaan.getContext('2d',{willReadFrequently:true});
@@ -108,7 +137,6 @@ function mulaiGangguan(jenis,sebab){
       kirimKeAppsScript({type:'DEVICE_ACCESS_LOCK',jumlahPelanggaran:jumlahPelanggaranLokal,alasan:sebab});
       return;
     }
-    // Jika kondisi masih terjadi, hitung pelanggaran berikutnya setelah jendela 10 detik baru.
     if(gangguanMasihAda(jenis)){
       jenisGangguanAktif='';
       mulaiGangguan(jenis,sebab);
@@ -227,52 +255,44 @@ document.addEventListener('visibilitychange',()=>{
   else if(!document.hidden&&jenisGangguanAktif==='HALAMAN_TIDAK_TERLIHAT')pulihkanGangguan();
 });
 
-// Jembatan komunikasi: hanya menerima pesan dari jendela iframe yang sudah ditentukan.
+// Jembatan komunikasi: hanya menerima pesan dari iframe Apps Script.
 window.addEventListener('message',(event)=>{
   if(event.source!==iframe.contentWindow)return;
   let host='';try{host=new URL(event.origin).hostname;}catch(e){return;}
   if(!ASAL_APPS_SCRIPT.has(host))return;
   const data=event.data||{};
   if(data.asal!=='APPS_SCRIPT_ULANGAN')return;
+
   if(data.type==='REQUEST_FULLSCREEN'){
     if(document.fullscreenElement){
+      fullscreenPrompt.classList.remove('kelihatan');
+      permintaanFullscreenMenunggu=false;
       kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman GitHub sudah fullscreen.'});
       return;
     }
-    if(!document.documentElement.requestFullscreen){
-      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Browser tidak mendukung mode layar penuh.'});
-      return;
-    }
-    try{
-      // Dipanggil langsung saat menerima permintaan dari tombol mulai di iframe.
-      const permintaan=document.documentElement.requestFullscreen();
-      Promise.resolve(permintaan).then(()=>{
-        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman GitHub berhasil masuk fullscreen.'});
-      }).catch(error=>{
-        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak')});
-      });
-    }catch(error){
-      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak')});
-    }
+    // Jangan meminta fullscreen dari event message. Browser mensyaratkan klik langsung pengguna.
+    // Tampilkan tombol di halaman induk agar requestFullscreen dipicu oleh klik nyata.
+    permintaanFullscreenMenunggu=true;
+    fullscreenStatus.textContent='Klik tombol hijau untuk melanjutkan.';
+    fullscreenPrompt.classList.add('kelihatan');
     return;
   }
+
   if(data.type==='REQUEST_EXIT_FULLSCREEN'){
+    fullscreenPrompt.classList.remove('kelihatan');
+    permintaanFullscreenMenunggu=false;
     if(!document.fullscreenElement){
       kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman sudah tidak fullscreen.'});
       return;
     }
-    try{
-      const permintaan=document.exitFullscreen();
-      Promise.resolve(permintaan).then(()=>{
-        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Keluar fullscreen berhasil.'});
-      }).catch(error=>{
-        kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Tidak dapat keluar fullscreen: '+(error.message||error.name||'gagal')});
-      });
-    }catch(error){
+    document.exitFullscreen().then(()=>{
+      kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Keluar fullscreen berhasil.'});
+    }).catch(error=>{
       kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Tidak dapat keluar fullscreen: '+(error.message||error.name||'gagal')});
-    }
+    });
     return;
   }
+
   if(data.type==='REQUEST_DEVICE_CHECK'){
     const aktif=perangkatAktif()&&!sudahTerkunci;
     kirimKeAppsScript({type:'DEVICE_CHECK_RESULT',sukses:aktif,kamera:aktif,mikrofon:aktif,pesan:aktif?'Perangkat aktif.':'Aktifkan kamera dan mikrofon terlebih dahulu.'});
@@ -282,6 +302,34 @@ window.addEventListener('message',(event)=>{
     kirimKeAppsScript({type:'DEVICE_STATUS_RESULT',aktif:aktif,kamera:aktif,mikrofon:aktif,terkunci:sudahTerkunci,jumlahPelanggaran:jumlahPelanggaranLokal});
   }
 });
+
+tombolFullscreen.addEventListener('click',async()=>{
+  if(!permintaanFullscreenMenunggu)return;
+  tombolFullscreen.disabled=true;
+  fullscreenStatus.textContent='Mengaktifkan layar penuh...';
+  try{
+    // Ini berjalan langsung dari klik tombol pada halaman GitHub (user activation).
+    await document.documentElement.requestFullscreen();
+    fullscreenPrompt.classList.remove('kelihatan');
+    permintaanFullscreenMenunggu=false;
+    kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:true,pesan:'Halaman GitHub berhasil masuk fullscreen.'});
+  }catch(error){
+    fullscreenStatus.textContent='Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak');
+    kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Fullscreen gagal: '+(error.message||error.name||'izin browser ditolak')});
+    permintaanFullscreenMenunggu=false;
+    fullscreenPrompt.classList.remove('kelihatan');
+  }finally{
+    tombolFullscreen.disabled=false;
+  }
+});
+
+tombolBatalFullscreen.addEventListener('click',()=>{
+  if(!permintaanFullscreenMenunggu)return;
+  permintaanFullscreenMenunggu=false;
+  fullscreenPrompt.classList.remove('kelihatan');
+  kirimKeAppsScript({type:'GITHUB_FULLSCREEN_RESULT',sukses:false,pesan:'Permintaan layar penuh dibatalkan. Klik MULAI MENGERJAKAN untuk mencoba lagi.'});
+});
+
 document.addEventListener('fullscreenchange',()=>{
   kirimKeAppsScript({type:'GITHUB_FULLSCREEN_CHANGED',aktif:Boolean(document.fullscreenElement)});
 });
