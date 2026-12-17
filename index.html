@@ -72,7 +72,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
  font-size:22px;display:block;margin-top:3px
 }
 
-/* Kamera setelah berhasil aktif */
 #panelKamera.ringkas{
  inset:auto;top:12px;right:16px;
  width:270px;padding:7px;
@@ -108,10 +107,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
 
 #tombolUlang{
  display:none;width:min(400px,96vw);
- border:0;padding:13px;
+ border:0;padding:15px;
  background:#f59e0b;color:#111827;
  border-radius:10px;font-weight:900;
- cursor:pointer
+ font-size:16px;cursor:pointer
 }
 
 @media(max-width:700px){
@@ -128,6 +127,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
  #panelKamera.ringkas #tombol{
   font-size:9px;padding:7px
  }
+ #tombolUlang{font-size:12px;padding:12px}
 }
 </style>
 </head>
@@ -156,7 +156,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Arial,sans
  </button>
 
  <button id="tombolUlang" type="button">
-  COBA MASUK LAYAR PENUH
+  LANJUTKAN KE LAYAR PENUH
  </button>
 
  <div id="peringatan" role="alert" aria-live="assertive">
@@ -506,25 +506,41 @@ async function mulaiPantauAudio(){
 }
 
 
-
 function tampilkanAplikasi(){
-  panel.classList.add('ringkas');
+ if(!document.fullscreenElement){
+  tampilkanTombolFullscreen();
+  return;
+ }
 
-  tombol.style.display='none';
-  tombolUlang.style.display='none';
-  iframe.style.display='block';
+ panel.classList.add('ringkas');
 
-  perbaruiStatus(
-    '● KAMERA & MIKROFON AKTIF',
-    '#166534'
-  );
+ tombol.style.display='none';
+ tombolUlang.style.display='none';
+ iframe.style.display='block';
 
-  kirimKeAppsScript({
-    type:'DEVICE_READY',
-    kamera:true,
-    mikrofon:true
-  });
+ perbaruiStatus(
+  '● KAMERA & MIKROFON AKTIF',
+  '#166534'
+ );
+
+ kirimKeAppsScript({
+  type:'DEVICE_READY',
+  kamera:true,
+  mikrofon:true
+ });
 }
+
+
+function tampilkanTombolFullscreen(){
+ tombolUlang.textContent='LANJUTKAN KE LAYAR PENUH';
+ tombolUlang.style.display='block';
+
+ perbaruiStatus(
+  'Kamera dan mikrofon aktif. Klik LANJUTKAN KE LAYAR PENUH untuk melanjutkan.',
+  '#92400e'
+ );
+}
+
 
 async function aktifkanPerangkat(){
  if(perangkatSiap)return;
@@ -545,11 +561,7 @@ async function aktifkanPerangkat(){
   '#1d4ed8'
  );
 
- /*
-  * Fullscreen dipanggil langsung dari klik tombol.
-  * Permintaan kamera/mikrofon juga dimulai dari klik yang sama.
-  */
-
+ // Permintaan fullscreen dan kamera dimulai dari klik tombol pengguna.
  const janjiFullscreen=(async()=>{
   if(document.fullscreenElement)return true;
 
@@ -626,16 +638,10 @@ async function aktifkanPerangkat(){
 
   await mulaiPantauAudio();
 
-  if(hasil[1].status==='fulfilled'){
+  if(hasil[1].status==='fulfilled'&&document.fullscreenElement){
    tampilkanAplikasi();
   }else{
-   perbaruiStatus(
-    'Kamera dan mikrofon aktif. Fullscreen belum berhasil.',
-    '#92400e'
-   );
-
-   tombol.style.display='none';
-   tombolUlang.style.display='block';
+   tampilkanTombolFullscreen();
   }
 
  }catch(error){
@@ -656,13 +662,19 @@ async function aktifkanPerangkat(){
 
 async function cobaFullscreenLagi(){
  try{
-  await document.documentElement.requestFullscreen();
-  tampilkanAplikasi();
+  if(!document.fullscreenElement){
+   await document.documentElement.requestFullscreen();
+  }
+
+  if(document.fullscreenElement){
+   tampilkanAplikasi();
+  }else{
+   tampilkanTombolFullscreen();
+  }
+
  }catch(e){
-  perbaruiStatus(
-   'Fullscreen belum diizinkan browser. Coba klik lagi.',
-   '#b91c1c'
-  );
+  console.error('Fullscreen gagal:',e);
+  tampilkanTombolFullscreen();
  }
 }
 
@@ -692,6 +704,7 @@ function matikanPerangkat(perbarui=true){
   tombol.disabled=false;
   tombol.style.display='block';
   tombol.textContent='AKTIFKAN KAMERA & MIKROFON UNTUK LOGIN';
+  tombolUlang.style.display='none';
  }
 }
 
@@ -717,7 +730,6 @@ document.addEventListener('visibilitychange',()=>{
 
 /*
  * JEMBATAN APPS SCRIPT
- * Fullscreen utama sudah dimulai saat aktivasi kamera.
  */
 
 window.addEventListener('message',(event)=>{
@@ -737,13 +749,20 @@ window.addEventListener('message',(event)=>{
  if(data.asal!=='APPS_SCRIPT_ULANGAN')return;
 
  if(data.type==='REQUEST_FULLSCREEN'){
+  const aktif=Boolean(document.fullscreenElement);
+
+  if(!aktif&&perangkatSiap&&!sudahTerkunci){
+   tampilkanTombolFullscreen();
+  }
+
   kirimKeAppsScript({
    type:'GITHUB_FULLSCREEN_RESULT',
-   sukses:Boolean(document.fullscreenElement),
-   pesan:document.fullscreenElement
+   sukses:aktif,
+   pesan:aktif
     ?'Halaman GitHub sudah fullscreen.'
-    :'Fullscreen belum aktif. Aktifkan dari halaman awal GitHub.'
+    :'Silakan klik LANJUTKAN KE LAYAR PENUH pada halaman GitHub.'
   });
+
   return;
  }
 
@@ -806,9 +825,21 @@ window.addEventListener('message',(event)=>{
 
 
 document.addEventListener('fullscreenchange',()=>{
+ const aktif=Boolean(document.fullscreenElement);
+
+ if(aktif){
+  tombolUlang.style.display='none';
+
+  if(perangkatSiap){
+   tampilkanAplikasi();
+  }
+ }else if(perangkatSiap&&!sudahTerkunci){
+  tampilkanTombolFullscreen();
+ }
+
  kirimKeAppsScript({
   type:'GITHUB_FULLSCREEN_CHANGED',
-  aktif:Boolean(document.fullscreenElement)
+  aktif:aktif
  });
 });
 
